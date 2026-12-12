@@ -105,6 +105,7 @@ body.signed-out header .bar > :not(.brand){display:none}
 .login .keystate{text-align:center}
 .login .ghost{margin-top:8px;font-size:13px}
 .account{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:20px}
+.account a.credit{text-decoration:none;display:inline-flex;align-items:center}
 .account .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}
 .account .who{display:flex;flex-direction:column;min-width:0}
 .account .who span{font-size:12.5px;color:var(--muted);font-family:var(--f-mono);overflow-wrap:anywhere}
@@ -230,8 +231,9 @@ body.signed-out header .bar > :not(.brand){display:none}
     </div>
     <div class="account" id="accountBar" hidden>
       <span class="dot" aria-hidden="true"></span>
-      <div class="who"><b>Přihlášeno</b><span id="accountMeta"></span></div>
+      <div class="who"><b>Přihlášeno</b><span id="accountMeta"></span><span id="accountSpent"></span></div>
       <span class="spacer"></span>
+      <a class="ghost credit" href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener">Zůstatek kreditu ↗</a>
       <button type="button" class="ghost" id="logoutBtn">Odhlásit</button>
     </div>
 
@@ -381,13 +383,15 @@ body.signed-out header .bar > :not(.brand){display:none}
     try{ sessions=await idb.all('sessions'); docs=await idb.all('docs'); }catch(e){ list.innerHTML='<div class="empty">Úložiště prohlížeče není dostupné; chaty se neuloží.</div>'; return; }
     const docName=s=>{ const d=docs.find(x=>x.id===s.docId); return d?d.name:(s.docName||'(soubor smazán)'); };
     sessions.sort((a,b)=>b.updatedAt-a.updatedAt);
+    const spent=sessions.reduce((n,x)=>n+(Number(x.cost)||0),0);
+    $('accountSpent').textContent=spent?'útrata v uložených chatech ≈ '+usd(spent):'';
     if(!sessions.length){ list.innerHTML='<div class="empty">Zatím žádné. Nahrajte soubor a začněte.</div>'; return; }
     for(const s of sessions){
       const el=document.createElement('div'); el.className='sess';
       const n=(s.turns||[]).filter(t=>t.role==='user').length;
       el.innerHTML=`<div class="info"><div class="t"></div><div class="d"></div></div><div class="acts"><button type="button" class="btn primary" data-act="open">Otevřít</button><button type="button" class="btn" data-act="del" aria-label="Smazat chat">Smazat</button></div>`;
       el.querySelector('.t').textContent=s.title||'Nový chat';
-      el.querySelector('.d').textContent=`${docName(s)} · ${n} ${n===1?'otázka':n>=2&&n<=4?'otázky':'otázek'} · ${new Date(s.updatedAt).toLocaleString('cs-CZ',{dateStyle:'short',timeStyle:'short'})}`;
+      el.querySelector('.d').textContent=`${docName(s)} · ${n} ${n===1?'otázka':n>=2&&n<=4?'otázky':'otázek'} · ${new Date(s.updatedAt).toLocaleString('cs-CZ',{dateStyle:'short',timeStyle:'short'})}${s.cost?' · ≈ '+usd(s.cost):''}`;
       el.querySelector('[data-act="open"]').addEventListener('click',()=>openSession(s.id));
       el.querySelector('[data-act="del"]').addEventListener('click',async()=>{ await deleteSession(s.id); renderLibrary(); });
       list.appendChild(el);
@@ -765,7 +769,7 @@ body.signed-out header .bar > :not(.brand){display:none}
     const chars=doc.text.length;
     $('docMeta').textContent=doc.pages?`${doc.pages.length} str. · ${fmtK(chars)} znaků`:`${fmtK(chars)} znaků`;
     $('pagesLabel').hidden=!doc.pages; $('pages').value='';
-    updateScopeInfo(); renderAll(); input.focus();
+    updateScopeInfo(); renderAll(); $('footRight').textContent=chatCostLine(); input.focus();
   }
   function fmtK(n){ return n>=1000?Math.round(n/1000)+' tis.':String(n); }
   function pageRange(){
@@ -803,7 +807,7 @@ body.signed-out header .bar > :not(.brand){display:none}
     const b=document.createElement('div'); b.className='bubble'+(meta&&meta.off?' off':'');
     if(role==='user') b.textContent=content; else b.innerHTML=md(content);
     w.appendChild(b);
-    if(role!=='user'&&meta&&meta.model){ const m=document.createElement('div'); m.className='meta'; m.textContent=modelName(meta.model)+effortName(meta.effort)+(meta.pages?' · '+meta.pages:''); w.appendChild(m); }
+    if(role!=='user'&&meta&&meta.model){ const m=document.createElement('div'); m.className='meta'; m.textContent=modelName(meta.model)+effortName(meta.effort)+(meta.pages?' · '+meta.pages:'')+(meta.cost?' · ≈ '+usd(meta.cost):''); w.appendChild(m); }
     msgs.appendChild(w); w.scrollIntoView({block:'end'}); return {w,b};
   }
   function esc(s){ return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -877,6 +881,16 @@ PRAVIDLA, která nikdy neporušíš:
     });
   }
 
+  // ---------- cost estimate: token usage reported by the API times the list prices (USD per million tokens) ----------
+  const PRICES={
+    'claude-fable-5-2':{i:8,w:10,r:0.2,o:40},
+    'claude-opus-5-5':{i:4,w:5,r:0.2,o:20},
+    'claude-sonnet-5-5':{i:2,w:2.5,r:0.1,o:10},
+    'claude-haiku-5-5':{i:0.1,w:0.125,r:0.01,o:0.5,big:{i:0.5,w:0.625,r:0.05,o:2.5}}   // "big": prompts over 100,000 tokens
+  };
+  function costOf(model,u){ let p=PRICES[model]; if(!p) return 0; if(p.big&&(u.in+u.cr+u.cw)>100000) p=p.big; return (u.in*p.i+u.cw*p.w+u.cr*p.r+u.out*p.o)/1e6; }
+  function usd(x){ x=Number(x)||0; return '$'+(x>=1?x.toFixed(2):x>=0.01?x.toFixed(3):x.toFixed(4)); }
+  function chatCostLine(last){ const c=sess&&sess.cost; if(!c) return ''; return 'Tento chat ≈ '+usd(c)+(last?' · poslední odpověď ≈ '+usd(last):''); }
   function usageLine(){
     const u=sessionUsage; const total=u.input+u.output+u.cacheRead+u.cacheWrite; if(!total) return '';
     return `Tokeny v tomto sezení: ${fmtK(u.input+u.cacheWrite+u.cacheRead)} vstup (z toho ${fmtK(u.cacheRead)} z cache) · ${fmtK(u.output)} výstup`;
@@ -907,6 +921,7 @@ PRAVIDLA, která nikdy neporušíš:
     b.innerHTML='<span class="thinking"><i></i><i></i><i></i></span>';
     setBusy(true); ctl=new AbortController();
     let out='', note='', stopReason='';
+    const use={in:0,cr:0,cw:0,out:0};
     try{
       const r=await fetch(API,{method:'POST',headers:headers(apiKey),signal:ctl.signal,
         body:JSON.stringify(reqBody)});
@@ -926,8 +941,8 @@ PRAVIDLA, která nikdy neporušíš:
             const line=ev.split('\n').find(l=>l.startsWith('data: ')); if(!line) continue;
             let data; try{ data=JSON.parse(line.slice(6)); }catch(e){ continue; }
             if(data.type==='content_block_delta'&&data.delta&&data.delta.type==='text_delta'){ out+=data.delta.text; b.textContent=out; w.scrollIntoView({block:'end'}); }
-            else if(data.type==='message_start'&&data.message&&data.message.usage){ const u=data.message.usage; sessionUsage.input+=u.input_tokens||0; sessionUsage.cacheRead+=u.cache_read_input_tokens||0; sessionUsage.cacheWrite+=u.cache_creation_input_tokens||0; }
-            else if(data.type==='message_delta'){ if(data.usage) sessionUsage.output+=data.usage.output_tokens||0; if(data.delta&&data.delta.stop_reason) stopReason=data.delta.stop_reason; }
+            else if(data.type==='message_start'&&data.message&&data.message.usage){ const u=data.message.usage; sessionUsage.input+=u.input_tokens||0; sessionUsage.cacheRead+=u.cache_read_input_tokens||0; sessionUsage.cacheWrite+=u.cache_creation_input_tokens||0; use.in=u.input_tokens||0; use.cr=u.cache_read_input_tokens||0; use.cw=u.cache_creation_input_tokens||0; use.out=u.output_tokens||0; }
+            else if(data.type==='message_delta'){ if(data.usage){ sessionUsage.output+=data.usage.output_tokens||0; use.out=data.usage.output_tokens||use.out; } if(data.delta&&data.delta.stop_reason) stopReason=data.delta.stop_reason; }
             else if(data.type==='error'){ note='Chyba streamu: '+(data.error&&data.error.message||''); }
           }
         }
@@ -942,10 +957,12 @@ PRAVIDLA, která nikdy neporušíš:
     if(!finalText.trim()) finalText='_Přišla prázdná odpověď. Zkuste otázku zjednodušit._';
     const off=/^\s*\**\s*MIMO MATERIÁL/i.test(out);
     b.classList.toggle('off',off); b.innerHTML=md(finalText);
-    const m=document.createElement('div'); m.className='meta'; m.textContent=modelName(model)+effortName(effort)+' · '+ctx.note; w.appendChild(m);
-    turns.push({role:'assistant',content:out||finalText,model,effort,pages:ctx.note,off});
+    const cost=costOf(model,use);
+    const m=document.createElement('div'); m.className='meta'; m.textContent=modelName(model)+effortName(effort)+' · '+ctx.note+(cost?' · ≈ '+usd(cost):''); w.appendChild(m);
+    turns.push({role:'assistant',content:out||finalText,model,effort,pages:ctx.note,off,cost});
+    if(sess&&cost) sess.cost=(sess.cost||0)+cost;
     await saveSession();
-    $('footRight').textContent=usageLine();
+    $('footRight').textContent=chatCostLine(cost)||usageLine();
     w.scrollIntoView({block:'end'}); input.focus();
   }
 })();
