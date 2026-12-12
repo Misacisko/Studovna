@@ -197,6 +197,19 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
       <div class="keystate" id="keyState" aria-live="polite"></div>
     </div>
 
+    <div class="panel" id="syncPanel">
+      <h2>Synchronizace chatů</h2>
+      <p>Chaty se mohou ukládat do vašeho soukromého repozitáře na GitHubu, takže je uvidíte na každém zařízení. Na každém zařízení jednou vložte název repozitáře a přístupový token. Obojí se ukládá pouze v tomto prohlížeči a odesílá se jen na api.github.com.</p>
+      <form class="row" id="syncForm">
+        <input type="text" id="syncRepo" placeholder="jmeno/studovna-data" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Soukromý repozitář pro chaty">
+        <input type="password" id="syncToken" placeholder="github_pat_…" autocomplete="off" aria-label="Přístupový token GitHubu">
+        <button type="submit" class="btn primary">Uložit a ověřit</button>
+        <button type="button" class="btn" id="syncNow">Synchronizovat</button>
+        <button type="button" class="btn" id="syncClear">Vypnout</button>
+      </form>
+      <div class="keystate" id="syncState" aria-live="polite"></div>
+    </div>
+
     <div id="drop" class="drop">
       <div class="big">Přetáhněte soubor sem</div>
       <div class="hint">PDF, DOCX, TXT nebo Markdown. Soubor se zpracuje jen ve vašem prohlížeči.</div>
@@ -276,13 +289,14 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
     if(!sess) return;
     sess.turns=turns; sess.updatedAt=Date.now();
     if(!sess.title){ const f=turns.find(t=>t.role==='user'); if(f) sess.title=f.content.slice(0,80); }
-    try{ await idb.put('sessions',sess); }catch(e){ console.warn('Uložení selhalo',e); $('footRight').textContent='Chat se nepodařilo uložit (úložiště prohlížeče).'; }
+    if(doc&&doc.id===sess.docId) sess.docName=doc.name;
+    try{ await idb.put('sessions',sess); if(turns.length&&turns[turns.length-1].role==='assistant') queuePush(sess.id); }catch(e){ console.warn('Uložení selhalo',e); $('footRight').textContent='Chat se nepodařilo uložit (úložiště prohlížeče).'; }
   }
   async function renderLibrary(){
     const list=$('sessList'); list.innerHTML='';
     let sessions=[], docs=[];
     try{ sessions=await idb.all('sessions'); docs=await idb.all('docs'); }catch(e){ list.innerHTML='<div class="empty">Úložiště prohlížeče není dostupné; chaty se neuloží.</div>'; return; }
-    const docName=id=>{ const d=docs.find(x=>x.id===id); return d?d.name:'(soubor smazán)'; };
+    const docName=s=>{ const d=docs.find(x=>x.id===s.docId); return d?d.name:(s.docName||'(soubor smazán)'); };
     sessions.sort((a,b)=>b.updatedAt-a.updatedAt);
     if(!sessions.length){ list.innerHTML='<div class="empty">Zatím žádné. Nahrajte soubor a začněte.</div>'; return; }
     for(const s of sessions){
@@ -290,7 +304,7 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
       const n=(s.turns||[]).filter(t=>t.role==='user').length;
       el.innerHTML=`<div class="info"><div class="t"></div><div class="d"></div></div><div class="acts"><button type="button" class="btn primary" data-act="open">Otevřít</button><button type="button" class="btn" data-act="del" aria-label="Smazat chat">Smazat</button></div>`;
       el.querySelector('.t').textContent=s.title||'Nový chat';
-      el.querySelector('.d').textContent=`${docName(s.docId)} · ${n} ${n===1?'otázka':n>=2&&n<=4?'otázky':'otázek'} · ${new Date(s.updatedAt).toLocaleString('cs-CZ',{dateStyle:'short',timeStyle:'short'})}`;
+      el.querySelector('.d').textContent=`${docName(s)} · ${n} ${n===1?'otázka':n>=2&&n<=4?'otázky':'otázek'} · ${new Date(s.updatedAt).toLocaleString('cs-CZ',{dateStyle:'short',timeStyle:'short'})}`;
       el.querySelector('[data-act="open"]').addEventListener('click',()=>openSession(s.id));
       el.querySelector('[data-act="del"]').addEventListener('click',async()=>{ await deleteSession(s.id); renderLibrary(); });
       list.appendChild(el);
@@ -302,10 +316,18 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
     if(!docId) return;
     const rest=(await idb.all('sessions')).filter(x=>x.docId===docId);
     if(!rest.length) await idb.del('docs',docId);   // document no longer referenced
+    queueRemoteDelete(id,docId,!rest.length);
   }
   async function openSession(id){
     const s=await idb.get('sessions',id); if(!s) return;
-    const d=await idb.get('docs',s.docId); if(!d){ await idb.del('sessions',id); renderLibrary(); return; }
+    let d=await idb.get('docs',s.docId);
+    if(!d&&sync){
+      setStatus('Stahuji materiál z GitHubu…');
+      try{ const r=await ghRead('docs/'+s.docId+'.json'); if(r&&typeof r.text==='string'){ d={id:s.docId,name:r.name||s.docName||'materiál',kind:r.kind,pages:r.pages||null,text:r.text,addedAt:r.addedAt||Date.now(),_synced:true}; await idb.put('docs',d); } }
+      catch(e){ setStatus('Materiál k tomuto chatu se nepodařilo stáhnout: '+e.message,true); return; }
+      setStatus('');
+    }
+    if(!d){ if(sync){ setStatus('Materiál k tomuto chatu v repozitáři chybí.',true); return; } await idb.del('sessions',id); renderLibrary(); return; }
     doc={id:d.id,name:d.name,kind:d.kind,pages:d.pages||null,text:d.text,chunks:chunkify(d.pages||null,d.text)};
     sess=s; turns=Array.isArray(s.turns)?s.turns:[];
     enterChat();
@@ -344,10 +366,125 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
     }catch(err){ setKeyState('Nepodařilo se spojit s api.anthropic.com: '+err.message,'err'); }
   });
   $('keyClear').addEventListener('click',()=>{ apiKey=''; store.del(LS_KEY); $('keyInput').value=''; setKeyState('Klíč smazán.'); });
-  function showGate(){ $('chat').hidden=true; $('gate').hidden=false; $('docChip').hidden=true; renderLibrary(); }
+  function showGate(){ $('chat').hidden=true; $('gate').hidden=false; $('docChip').hidden=true; renderLibrary(); Promise.resolve(pullAll()).then(changed=>{ if(changed) renderLibrary(); }); }
   $('keyBtn').addEventListener('click',()=>{ showGate(); $('keyInput').focus(); });
   function headers(k){ return {'content-type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}; }
   async function safeJson(r){ try{return await r.json()}catch(e){return null} }
+
+  // ---------- sync: chats in the user's private GitHub repository ----------
+  // Layout: sessions/<docId>__<sessionId>.json and docs/<docId>.json. The token stays in this browser.
+  const LS_SYNC='studovna.sync', GH='https://api.github.com';
+  let sync=store.get(LS_SYNC); if(!sync||!sync.repo||!sync.token) sync=null;
+  let syncQ=Promise.resolve(), lastPull=0, pulling=null;
+  const syncState=$('syncState');
+  function setSyncState(msg,cls){ syncState.textContent=msg; syncState.className='keystate'+(cls?' '+cls:''); }
+  const nowHM=()=>new Date().toLocaleTimeString('cs-CZ',{hour:'2-digit',minute:'2-digit'});
+  function ghHeaders(raw){ return {'authorization':'Bearer '+sync.token,'accept':raw?'application/vnd.github.raw+json':'application/vnd.github+json'}; }
+  function ghUrl(path){ return GH+'/repos/'+sync.repo+'/contents/'+path.split('/').map(encodeURIComponent).join('/'); }
+  function ghFail(status){ return new Error(status===401?'token není platný':status===403?'token nemá oprávnění k zápisu (nebo byl překročen limit požadavků)':status===404?'repozitář nebo soubor nenalezen, případně k němu token nemá přístup':'GitHub odpověděl chybou '+status); }
+  function b64(str){ const bytes=new TextEncoder().encode(str); let bin=''; for(let i=0;i<bytes.length;i+=0x8000) bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000)); return btoa(bin); }
+  const sessPath=s=>'sessions/'+s.docId+'__'+s.id+'.json';
+  async function ghMeta(path){ const r=await fetch(ghUrl(path)+'?t='+Date.now(),{headers:ghHeaders(),cache:'no-store'}); if(r.status===404) return null; if(!r.ok) throw ghFail(r.status); return r.json(); }
+  async function ghList(dir){ const j=await ghMeta(dir); return Array.isArray(j)?j.filter(f=>f.type==='file'&&f.name.endsWith('.json')):[]; }
+  async function ghRead(path){ const r=await fetch(ghUrl(path)+'?t='+Date.now(),{headers:ghHeaders(true),cache:'no-store'}); if(!r.ok) throw ghFail(r.status); return JSON.parse(await r.text()); }
+  async function ghWrite(path,obj,sha,msg,keepExisting){
+    const body={message:msg,content:b64(JSON.stringify(obj))}; if(sha) body.sha=sha;
+    const put=()=>fetch(ghUrl(path),{method:'PUT',headers:{...ghHeaders(),'content-type':'application/json'},body:JSON.stringify(body)});
+    let r=await put();
+    if(r.status===409||r.status===422){   // the file exists or changed on another device
+      const cur=await ghMeta(path);
+      if(cur&&cur.sha){ if(keepExisting) return cur.sha; body.sha=cur.sha; r=await put(); }
+    }
+    if(!r.ok) throw ghFail(r.status);
+    const j=await r.json(); return j&&j.content?j.content.sha:null;
+  }
+  async function ghDelete(path,msg){
+    const cur=await ghMeta(path); if(!cur||!cur.sha) return;
+    const r=await fetch(ghUrl(path),{method:'DELETE',headers:{...ghHeaders(),'content-type':'application/json'},body:JSON.stringify({message:msg,sha:cur.sha})});
+    if(!r.ok&&r.status!==404) throw ghFail(r.status);
+  }
+  async function pushSession(id){
+    if(!sync) return;
+    const live=sess&&sess.id===id;
+    const s=live?sess:await idb.get('sessions',id); if(!s||!(s.turns||[]).length) return;
+    const d=await idb.get('docs',s.docId);
+    if(d&&!d._synced){
+      await ghWrite('docs/'+d.id+'.json',{id:d.id,name:d.name,kind:d.kind,pages:d.pages||null,text:d.text,addedAt:d.addedAt},null,'Materiál: '+String(d.name).slice(0,60),true);
+      d._synced=true; await idb.put('docs',d);
+    }
+    const {_sha,...clean}=s;
+    const sha=await ghWrite(sessPath(s),clean,_sha,'Chat: '+String(s.title||s.id).slice(0,60));
+    if(sess&&sess.id===id){ sess._sha=sha; await idb.put('sessions',sess); }
+    else if(!live){ s._sha=sha; await idb.put('sessions',s); }
+  }
+  function queuePush(id){
+    if(!sync) return;
+    syncQ=syncQ.then(()=>pushSession(id)).then(()=>setSyncState('Synchronizováno v '+nowHM()+'.','ok')).catch(e=>setSyncState('Synchronizace selhala: '+e.message,'err'));
+  }
+  function queueRemoteDelete(id,docId,docGone){
+    if(!sync) return;
+    syncQ=syncQ.then(async()=>{
+      await ghDelete('sessions/'+docId+'__'+id+'.json','Smazán chat');
+      if(docGone){ const rest=await ghList('sessions'); if(!rest.some(f=>f.name.startsWith(docId+'__'))) await ghDelete('docs/'+docId+'.json','Smazán materiál'); }
+    }).catch(e=>setSyncState('Synchronizace selhala: '+e.message,'err'));
+  }
+  // Brings this device in line with the repository. Resolves true when the local list changed.
+  function pullAll(force){
+    if(!sync) return Promise.resolve(false);
+    if(pulling) return pulling;
+    if(!force&&Date.now()-lastPull<30000) return Promise.resolve(false);
+    pulling=(async()=>{
+      setSyncState('Synchronizuji…');
+      await syncQ;
+      let changed=false;
+      const remote=new Map();
+      for(const f of await ghList('sessions')){ const base=f.name.slice(0,-5), i=base.indexOf('__'); if(i>0) remote.set(base.slice(i+2),{sha:f.sha,path:'sessions/'+f.name}); }
+      const local=await idb.all('sessions');
+      for(const s of local){
+        if(sess&&sess.id===s.id) continue;                 // the open chat is pushed as it is saved
+        if(remote.has(s.id)) continue;
+        if(s._sha){                                         // deleted on another device
+          await idb.del('sessions',s.id); changed=true;
+          if(!(await idb.all('sessions')).some(x=>x.docId===s.docId)) await idb.del('docs',s.docId);
+        } else await pushSession(s.id);                     // never uploaded yet
+      }
+      for(const [id,f] of remote){
+        if(sess&&sess.id===id) continue;
+        const l=local.find(x=>x.id===id);
+        if(l&&l._sha===f.sha) continue;
+        const r=await ghRead(f.path);
+        if(!r||r.id!==id||!r.docId) continue;
+        if(!l||(r.updatedAt||0)>=(l.updatedAt||0)){ r._sha=f.sha; await idb.put('sessions',r); changed=true; }
+        else await pushSession(id);
+      }
+      lastPull=Date.now(); setSyncState('Synchronizováno v '+nowHM()+' · '+remote.size+' '+(remote.size===1?'chat':remote.size>=2&&remote.size<=4?'chaty':'chatů')+' v repozitáři.','ok');
+      return changed;
+    })().catch(e=>{ setSyncState('Synchronizace selhala: '+e.message,'err'); return false; }).finally(()=>{ pulling=null; });
+    return pulling;
+  }
+  if(sync){ $('syncRepo').value=sync.repo; $('syncToken').value=sync.token; setSyncState('Synchronizace je zapnutá ('+sync.repo+').','ok'); }
+  else setSyncState('Vypnuto. Chaty jsou jen v tomto prohlížeči.');
+  $('syncForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const repo=$('syncRepo').value.trim().replace(/^https?:\/\/github\.com\//i,'').replace(/\.git$/i,'').replace(/\/+$/,'');
+    const token=$('syncToken').value.trim();
+    if(!/^[\w.-]+\/[\w.-]+$/.test(repo)){ setSyncState('Zadejte repozitář ve tvaru jmeno/nazev.','err'); return; }
+    if(!token){ setSyncState('Zadejte přístupový token.','err'); return; }
+    setSyncState('Ověřuji…');
+    try{
+      const r=await fetch(GH+'/repos/'+repo,{headers:{'authorization':'Bearer '+token,'accept':'application/vnd.github+json'},cache:'no-store'});
+      if(r.status===401){ setSyncState('Token není platný.','err'); return; }
+      if(r.status===404){ setSyncState('Repozitář nenalezen, nebo k němu token nemá přístup.','err'); return; }
+      if(!r.ok){ setSyncState('Ověření selhalo (GitHub '+r.status+').','err'); return; }
+      const j=await r.json();
+      if(!j.private){ setSyncState('Tento repozitář je veřejný, chaty by viděl kdokoli. Použijte soukromý (Private).','err'); return; }
+      sync={repo:j.full_name||repo,token}; store.set(LS_SYNC,sync); $('syncRepo').value=sync.repo;
+      await pullAll(true); renderLibrary();
+    }catch(err){ setSyncState('Nepodařilo se spojit s api.github.com: '+err.message,'err'); }
+  });
+  $('syncNow').addEventListener('click',async()=>{ if(!sync){ setSyncState('Nejdřív uložte repozitář a token.','err'); return; } await pullAll(true); renderLibrary(); });
+  $('syncClear').addEventListener('click',()=>{ sync=null; store.del(LS_SYNC); $('syncToken').value=''; setSyncState('Vypnuto. Chaty zůstávají v tomto prohlížeči i v repozitáři.'); });
+  if(sync) pullAll(true).then(()=>renderLibrary());
 
   // ---------- file parsing ----------
   function setStatus(msg,err){ const s=$('status'); s.textContent=msg||''; s.classList.toggle('err',!!err); }
