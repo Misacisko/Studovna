@@ -88,6 +88,21 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
 .rule span{color:var(--muted);font-size:13px}
 .status{margin-top:16px;font-size:14px;color:var(--muted);min-height:1.4em}
 .status.err{color:var(--warn)}
+.login{text-align:center;padding:30px 22px 22px;margin-bottom:20px}
+.login h2{font-size:22px;margin-bottom:8px}
+.login p{max-width:46ch;margin-inline:auto}
+.login-form{display:flex;flex-direction:column;gap:6px;max-width:340px;margin:18px auto 0;text-align:left}
+.login-form label{font-size:13px;font-weight:500;color:var(--muted);margin-top:6px}
+.login-form input{padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-height:46px;font-size:16px;width:100%}
+.login-form input:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+.login-form .btn{margin-top:14px;width:100%;min-height:46px;font-weight:600}
+.vault-out{width:100%;margin-top:10px;min-height:88px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);font-family:var(--f-mono);font-size:12px;resize:vertical}
+.login .keystate{text-align:center}
+.login .ghost{margin-top:8px;font-size:13px}
+.account{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:20px}
+.account .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}
+.account .who{display:flex;flex-direction:column;min-width:0}
+.account .who span{font-size:12.5px;color:var(--muted);font-family:var(--f-mono);overflow-wrap:anywhere}
 .sess-list{display:flex;flex-direction:column;gap:8px}
 .sess{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .sess .info{flex:1;min-width:0}
@@ -177,7 +192,7 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
         <option value="max">Maximální</option>
       </select>
     </div>
-    <button type="button" class="ghost" id="keyBtn" title="Nastavení API klíče">Klíč</button>
+    <button type="button" class="ghost" id="keyBtn" title="API klíč, synchronizace a přenos na jiné zařízení">Nastavení</button>
   </div>
 </header>
 
@@ -186,6 +201,28 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
     <h1>Nejdřív soubor, pak otázky.</h1>
     <p class="lead">Nahrajte skripta, prezentaci nebo článek. Chat odpovídá na otázky k tomuto materiálu a k jeho oboru, včetně širšího kontextu. Na cokoli jiného neodpoví.</p>
 
+    <div class="panel login" id="loginCard" hidden>
+      <h2>Přihlášení</h2>
+      <p>Po přihlášení se načte API klíč, synchronizace i všechny chaty.</p>
+      <form class="login-form" id="loginForm">
+        <label for="loginName">Přihlašovací jméno</label>
+        <input type="text" id="loginName" name="username" autocomplete="username" autocapitalize="off" spellcheck="false">
+        <label for="loginPass">Heslo</label>
+        <input type="password" id="loginPass" name="password" autocomplete="current-password">
+        <button type="submit" class="btn primary">Přihlásit</button>
+      </form>
+      <div class="keystate" id="loginState" aria-live="polite"></div>
+      <button type="button" class="ghost" id="manualBtn" aria-expanded="false">Nastavit ručně nebo vložit kód</button>
+    </div>
+    <div class="account" id="accountBar" hidden>
+      <span class="dot" aria-hidden="true"></span>
+      <div class="who"><b>Přihlášeno</b><span id="accountMeta"></span></div>
+      <span class="spacer"></span>
+      <button type="button" class="ghost" id="setupBtn" aria-expanded="false">Nastavení</button>
+      <button type="button" class="ghost" id="logoutBtn">Odhlásit</button>
+    </div>
+
+    <div id="setup" hidden>
     <div class="panel" id="keyPanel" style="margin-top:0">
       <h2>API klíč</h2>
       <p>Klíč získáte v Claude Console (console.anthropic.com → API Keys). Ukládá se pouze v tomto prohlížeči a odesílá se jen na api.anthropic.com.</p>
@@ -219,6 +256,18 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
         <button type="submit" class="btn">Načíst</button>
       </form>
       <div class="keystate" id="moveState" aria-live="polite"></div>
+    </div>
+    <div class="panel" id="vaultPanel">
+      <h2>Přihlášení jménem a heslem</h2>
+      <p>Zvolte jméno a heslo (aspoň 12 znaků, které nepoužíváte jinde). Stránka jimi zašifruje váš API klíč a nastavení synchronizace. Zašifrovaný text se uloží k této stránce jako soubor vault.json; potom se na každém zařízení přihlásíte jen jménem a heslem. Po změně klíče nebo tokenu ho vytvořte znovu.</p>
+      <form class="row" id="vaultForm">
+        <input type="text" id="vaultName" placeholder="Přihlašovací jméno" autocomplete="username" autocapitalize="off" spellcheck="false" aria-label="Nové přihlašovací jméno">
+        <input type="password" id="vaultPass" placeholder="Heslo (aspoň 12 znaků)" autocomplete="new-password" aria-label="Nové heslo">
+        <button type="submit" class="btn primary">Vytvořit přihlášení</button>
+      </form>
+      <div class="keystate" id="vaultState" aria-live="polite"></div>
+      <textarea class="vault-out" id="vaultOut" readonly hidden aria-label="Zašifrovaný text pro vault.json"></textarea>
+    </div>
     </div>
 
     <div id="drop" class="drop">
@@ -373,12 +422,12 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
       const r=await fetch(API,{method:'POST',headers:headers(k),body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:5,messages:[{role:'user',content:'ok'}]})});
       if(r.status===401){ setKeyState('Klíč není platný (401).','err'); return; }
       if(!r.ok){ const t=await safeJson(r); setKeyState('Ověření selhalo: '+(t&&t.error&&t.error.message||r.status),'err'); return; }
-      apiKey=k; store.set(LS_KEY,k); setKeyState('Klíč funguje a je uložený.','ok');
+      apiKey=k; store.set(LS_KEY,k); setKeyState('Klíč funguje a je uložený.','ok'); updateAccount();
     }catch(err){ setKeyState('Nepodařilo se spojit s api.anthropic.com: '+err.message,'err'); }
   });
-  $('keyClear').addEventListener('click',()=>{ apiKey=''; store.del(LS_KEY); $('keyInput').value=''; setKeyState('Klíč smazán.'); });
+  $('keyClear').addEventListener('click',()=>{ apiKey=''; store.del(LS_KEY); $('keyInput').value=''; setKeyState('Klíč smazán.'); updateAccount(); });
   function showGate(){ $('chat').hidden=true; $('gate').hidden=false; $('docChip').hidden=true; renderLibrary(); Promise.resolve(pullAll()).then(changed=>{ if(changed) renderLibrary(); }); }
-  $('keyBtn').addEventListener('click',()=>{ showGate(); $('keyInput').focus(); });
+  $('keyBtn').addEventListener('click',()=>{ showGate(); setSetup(true); $('keyInput').focus(); });
   function headers(k){ return {'content-type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}; }
   async function safeJson(r){ try{return await r.json()}catch(e){return null} }
 
@@ -489,21 +538,21 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
       if(!r.ok){ setSyncState('Ověření selhalo (GitHub '+r.status+').','err'); return; }
       const j=await r.json();
       if(!j.private){ setSyncState('Tento repozitář je veřejný, chaty by viděl kdokoli. Použijte soukromý (Private).','err'); return; }
-      sync={repo:j.full_name||repo,token}; store.set(LS_SYNC,sync); $('syncRepo').value=sync.repo;
+      sync={repo:j.full_name||repo,token}; store.set(LS_SYNC,sync); $('syncRepo').value=sync.repo; updateAccount();
       await pullAll(true); renderLibrary();
     }catch(err){ setSyncState('Nepodařilo se spojit s api.github.com: '+err.message,'err'); }
   });
   $('syncNow').addEventListener('click',async()=>{ if(!sync){ setSyncState('Nejdřív uložte repozitář a token.','err'); return; } await pullAll(true); renderLibrary(); });
-  $('syncClear').addEventListener('click',()=>{ sync=null; store.del(LS_SYNC); $('syncToken').value=''; setSyncState('Vypnuto. Chaty zůstávají v tomto prohlížeči i v repozitáři.'); });
+  $('syncClear').addEventListener('click',()=>{ sync=null; store.del(LS_SYNC); $('syncToken').value=''; setSyncState('Vypnuto. Chaty zůstávají v tomto prohlížeči i v repozitáři.'); updateAccount(); });
   if(sync) pullAll(true).then(()=>renderLibrary());
 
   // ---------- one code that carries the key and the sync settings to another device ----------
   const MOVE_PREFIX='studovna1.';
   const moveState=$('moveState');
   function setMoveState(msg,cls){ moveState.textContent=msg; moveState.className='keystate'+(cls?' '+cls:''); }
+  function settingsObject(){ const o={}; if(apiKey) o.k=apiKey; if(sync){ o.r=sync.repo; o.t=sync.token; } o.m=modelSel.value; o.e=effortSel.value; return o; }
   function makeMoveCode(){
-    const o={}; if(apiKey) o.k=apiKey; if(sync){ o.r=sync.repo; o.t=sync.token; } o.m=modelSel.value; o.e=effortSel.value;
-    return MOVE_PREFIX+b64(JSON.stringify(o)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    return MOVE_PREFIX+b64(JSON.stringify(settingsObject())).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
   }
   function readMoveCode(code){
     code=String(code||'').replace(/\s+/g,''); if(!code.startsWith(MOVE_PREFIX)) return null;
@@ -519,21 +568,101 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
     try{ await navigator.clipboard.writeText(code); setMoveState('Kód je ve schránce'+(apiKey&&sync?'':' (obsahuje jen '+(apiKey?'API klíč':'synchronizaci')+')')+'. Uložte si ho na bezpečné místo.','ok'); }
     catch(e){ $('moveCode').type='text'; $('moveCode').value=code; $('moveCode').select(); setMoveState('Schránka není dostupná. Kód je v poli níže, zkopírujte ho ručně.','err'); }
   });
-  $('moveForm').addEventListener('submit',async e=>{
-    e.preventDefault();
-    const o=readMoveCode($('moveCode').value);
-    if(!o||(!o.k&&!(o.r&&o.t))){ setMoveState('Tohle není platný kód nastavení.','err'); return; }
+  async function importCode(raw,setState){
+    const o=readMoveCode(raw);
+    if(!o||(!o.k&&!(o.r&&o.t))){ setState('Tohle není platný kód nastavení.','err'); return false; }
+    return importSettings(o,setState);
+  }
+  async function importSettings(o,setState){
+    if(!o||typeof o!=='object'||(!o.k&&!(o.r&&o.t))){ setState('Uložené nastavení je prázdné.','err'); return false; }
     if(typeof o.k==='string'&&o.k){ apiKey=o.k; store.set(LS_KEY,apiKey); $('keyInput').value=apiKey; setKeyState('Klíč je uložený (…'+apiKey.slice(-4)+').','ok'); }
     if(typeof o.m==='string'&&[...modelSel.options].some(x=>x.value===o.m)){ modelSel.value=o.m; store.set(LS_MODEL,o.m); }
     if(typeof o.e==='string'&&[...effortSel.options].some(x=>x.value===o.e)){ effortSel.value=o.e; store.set(LS_EFFORT,o.e); }
-    $('moveCode').type='password'; $('moveCode').value='';
     if(typeof o.r==='string'&&typeof o.t==='string'&&/^[\w.-]+\/[\w.-]+$/.test(o.r)&&o.t){
       sync={repo:o.r,token:o.t}; store.set(LS_SYNC,sync); $('syncRepo').value=sync.repo; $('syncToken').value=sync.token;
-      setMoveState('Nastavení načteno, stahuji chaty…','ok');
+      updateAccount(); setState('Nastavení načteno, stahuji chaty…','ok');
       await pullAll(true); renderLibrary();
-      setMoveState('Nastavení načteno.','ok');
-    } else setMoveState('Nastavení načteno (bez synchronizace).','ok');
+      setState('Nastavení načteno.','ok');
+    } else { updateAccount(); setState('Nastavení načteno (bez synchronizace).','ok'); }
+    return true;
+  }
+  $('moveForm').addEventListener('submit',async e=>{ e.preventDefault(); const raw=$('moveCode').value; $('moveCode').type='password'; if(await importCode(raw,setMoveState)) $('moveCode').value=''; });
+
+  // ---------- account: one login card, or a compact "signed in" bar with the settings folded away ----------
+  function setLoginState(msg,cls){ const el=$('loginState'); el.textContent=msg; el.className='keystate'+(cls?' '+cls:''); }
+  function setSetup(open){
+    $('setup').hidden=!open;
+    $('setupBtn').setAttribute('aria-expanded',String(open)); $('setupBtn').textContent=open?'Skrýt nastavení':'Nastavení';
+    $('manualBtn').setAttribute('aria-expanded',String(open)); $('manualBtn').textContent=open?'Skrýt ruční nastavení':'Nastavit ručně nebo vložit kód';
+  }
+  function updateAccount(){
+    const signedIn=!!apiKey;
+    $('loginCard').hidden=signedIn; $('accountBar').hidden=!signedIn;
+    if(signedIn) $('accountMeta').textContent='klíč …'+apiKey.slice(-4)+' · synchronizace '+(sync?'zapnutá':'vypnutá');
+  }
+  // Password login: the settings are encrypted (PBKDF2 + AES-GCM) into vault.json, which is published next to the page.
+  const VAULT_ITER=600000;
+  const bytesB64=u8=>{ let bin=''; for(let i=0;i<u8.length;i+=0x8000) bin+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(bin); };
+  const b64Bytes=str=>Uint8Array.from(atob(String(str)),c=>c.charCodeAt(0));
+  async function vaultKey(name,pass,salt,iter){
+    const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(String(name).trim().toLowerCase()+'\n'+pass),'PBKDF2',false,['deriveKey']);
+    return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:iter},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  }
+  async function makeVault(name,pass){
+    const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+    const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await vaultKey(name,pass,salt,VAULT_ITER),new TextEncoder().encode(JSON.stringify(settingsObject()))));
+    return JSON.stringify({v:1,iter:VAULT_ITER,salt:bytesB64(salt),iv:bytesB64(iv),ct:bytesB64(ct)});
+  }
+  async function openVault(v,name,pass){   // rejects when the name or the password is wrong
+    const iter=Math.min(Math.max(Number(v.iter)||0,100000),5000000);
+    const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64Bytes(v.iv)},await vaultKey(name,pass,b64Bytes(v.salt),iter),b64Bytes(v.ct));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+  $('loginForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const name=$('loginName').value, pass=$('loginPass').value;
+    if(!name.trim()||!pass){ setLoginState('Vyplňte jméno i heslo.','err'); return; }
+    setLoginState('Přihlašuji…');
+    let v;
+    try{
+      const r=await fetch('vault.json?t='+Date.now(),{cache:'no-store'});
+      if(r.status===404){ setLoginState('Přihlášení heslem ještě není nastavené. Otevřete ruční nastavení níže.','err'); return; }
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      v=await r.json();
+    }catch(err){ setLoginState('Přihlašovací údaje se nepodařilo načíst: '+err.message,'err'); return; }
+    let o;
+    try{ o=await openVault(v,name,pass); }catch(err){ setLoginState('Nesprávné jméno nebo heslo.','err'); return; }
+    if(await importSettings(o,setLoginState)){ $('loginPass').value=''; setLoginState(''); setSetup(false); }
   });
+  function setVaultState(msg,cls){ const el=$('vaultState'); el.textContent=msg; el.className='keystate'+(cls?' '+cls:''); }
+  $('vaultForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const name=$('vaultName').value, pass=$('vaultPass').value;
+    if(!apiKey){ setVaultState('Nejdřív uložte API klíč.','err'); return; }
+    if(!name.trim()){ setVaultState('Zadejte přihlašovací jméno.','err'); return; }
+    if(pass.length<12){ setVaultState('Heslo musí mít aspoň 12 znaků. Zašifrovaný soubor je veřejně ke stažení, krátké heslo by šlo uhodnout.','err'); return; }
+    setVaultState('Šifruji…');
+    try{
+      const text=await makeVault(name,pass);
+      $('vaultOut').value=text; $('vaultOut').hidden=false; $('vaultPass').value='';
+      let copied=false; try{ await navigator.clipboard.writeText(text); copied=true; }catch(err){}
+      setVaultState((copied?'Zašifrovaný text je ve schránce i v poli níže.':'Zašifrovaný text je v poli níže, zkopírujte ho.')+' Uložte ho k této stránce jako soubor vault.json'+(sync?'':' (zatím bez synchronizace chatů)')+'.','ok');
+    }catch(err){ setVaultState('Šifrování selhalo: '+err.message,'err'); }
+  });
+  $('manualBtn').addEventListener('click',()=>setSetup($('setup').hidden));
+  $('setupBtn').addEventListener('click',()=>setSetup($('setup').hidden));
+  let logoutArmed=0;
+  $('logoutBtn').addEventListener('click',()=>{
+    const b=$('logoutBtn');
+    if(!logoutArmed){   // second click within a few seconds confirms; the key cannot be shown again by the Console
+      b.textContent='Opravdu odhlásit?'; logoutArmed=setTimeout(()=>{ logoutArmed=0; b.textContent='Odhlásit'; },4000); return;
+    }
+    clearTimeout(logoutArmed); logoutArmed=0; b.textContent='Odhlásit';
+    apiKey=''; store.del(LS_KEY); $('keyInput').value=''; setKeyState('Bez klíče chat nemůže odpovídat.');
+    sync=null; store.del(LS_SYNC); $('syncToken').value=''; setSyncState('Vypnuto. Chaty jsou jen v tomto prohlížeči.');
+    setSetup(false); updateAccount(); setLoginState('Odhlášeno. Klíč i token jsou z tohoto prohlížeče smazané.');
+  });
+  setSetup(false); updateAccount();
 
   // ---------- file parsing ----------
   function setStatus(msg,err){ const s=$('status'); s.textContent=msg||''; s.classList.toggle('err',!!err); }
@@ -707,7 +836,7 @@ PRAVIDLA, která nikdy neporušíš:
 
   async function send(text){
     text=(text||'').trim(); if(!text||!doc) return;
-    if(!apiKey){ $('footRight').textContent='Nejdřív uložte API klíč (tlačítko Klíč vpravo nahoře).'; return; }
+    if(!apiKey){ $('footRight').textContent='Nejdřív se přihlaste nebo uložte API klíč (tlačítko Nastavení vpravo nahoře).'; return; }
     input.value=''; autosize();
     turns.push({role:'user',content:text}); appendMsg('user',text);
     saveSession();
