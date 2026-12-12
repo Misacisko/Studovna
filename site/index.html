@@ -163,6 +163,18 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
         <option value="claude-haiku-5-5">Haiku 5.5 · nejlevnější</option>
         <option value="claude-sonnet-5-5">Sonnet 5.5 · vyvážený</option>
         <option value="claude-opus-5-5">Opus 5.5 · nejhlubší</option>
+        <option value="claude-fable-5-2">Fable 5.2 · nejsilnější</option>
+      </select>
+    </div>
+    <div>
+      <label class="seg-label" for="effort">Přemýšlení</label>
+      <select id="effort" class="model" aria-label="Úroveň přemýšlení" title="Jak důkladně model před odpovědí přemýšlí. Vyšší úroveň je pomalejší a dražší.">
+        <option value="">Výchozí</option>
+        <option value="low">Nízké</option>
+        <option value="medium">Střední</option>
+        <option value="high">Vysoké</option>
+        <option value="xhigh">Velmi vysoké</option>
+        <option value="max">Maximální</option>
       </select>
     </div>
     <button type="button" class="ghost" id="keyBtn" title="Nastavení API klíče">Klíč</button>
@@ -236,7 +248,7 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
 (function(){
   'use strict';
   const $ = id => document.getElementById(id);
-  const LS_MODEL='studovna.model', LS_KEY='studovna.key';
+  const LS_MODEL='studovna.model', LS_KEY='studovna.key', LS_EFFORT='studovna.effort';
   const API='https://api.anthropic.com/v1/messages';
   const CHUNK=1400, WHOLE_LIMIT=140000, BUDGET=60000, MAX_TURN_CHARS=120000;
 
@@ -309,6 +321,10 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
   const savedModel=store.get(LS_MODEL); if(savedModel&&[...modelSel.options].some(o=>o.value===savedModel)) modelSel.value=savedModel;
   modelSel.addEventListener('change',()=>store.set(LS_MODEL,modelSel.value));
   function modelName(id){ const o=[...modelSel.options].find(o=>o.value===id); return o?o.textContent.split(' · ')[0]:id; }
+  const effortSel=$('effort');
+  const savedEffort=store.get(LS_EFFORT); if(typeof savedEffort==='string'&&[...effortSel.options].some(o=>o.value===savedEffort)) effortSel.value=savedEffort;
+  effortSel.addEventListener('change',()=>store.set(LS_EFFORT,effortSel.value));
+  function effortName(v){ const o=[...effortSel.options].find(o=>o.value===v); return v&&o?' · přemýšlení: '+o.textContent.toLowerCase():''; }
 
   // ---------- API key ----------
   const keyState=$('keyState');
@@ -447,7 +463,7 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
     const b=document.createElement('div'); b.className='bubble'+(meta&&meta.off?' off':'');
     if(role==='user') b.textContent=content; else b.innerHTML=md(content);
     w.appendChild(b);
-    if(role!=='user'&&meta&&meta.model){ const m=document.createElement('div'); m.className='meta'; m.textContent=modelName(meta.model)+(meta.pages?' · '+meta.pages:''); w.appendChild(m); }
+    if(role!=='user'&&meta&&meta.model){ const m=document.createElement('div'); m.className='meta'; m.textContent=modelName(meta.model)+effortName(meta.effort)+(meta.pages?' · '+meta.pages:''); w.appendChild(m); }
     msgs.appendChild(w); w.scrollIntoView({block:'end'}); return {w,b};
   }
   function esc(s){ return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -519,14 +535,18 @@ PRAVIDLA, která nikdy neporušíš:
       {type:'text',text:rulesText()},
       {type:'text',text:'=== MATERIÁL ===\n'+ctx.text+'\n=== KONEC MATERIÁLU ===',cache_control:{type:'ephemeral'}}
     ];
-    const model=modelSel.value;
+    const model=modelSel.value, effort=effortSel.value;
+    // thinking counts toward max_tokens, so leave room for it
+    const maxTokens=(effort==='xhigh'||effort==='max')?32000:effort==='high'?16000:8000;
+    const reqBody={model,max_tokens:maxTokens,system,messages:merged,stream:true};
+    if(effort){ reqBody.output_config={effort}; reqBody.thinking={type:'adaptive'}; }
     const {w,b}=appendMsg('ai','',{});
     b.innerHTML='<span class="thinking"><i></i><i></i><i></i></span>';
     setBusy(true); ctl=new AbortController();
     let out='', note='', stopReason='';
     try{
       const r=await fetch(API,{method:'POST',headers:headers(apiKey),signal:ctl.signal,
-        body:JSON.stringify({model,max_tokens:2048,system,messages:merged,stream:true})});
+        body:JSON.stringify(reqBody)});
       if(!r.ok){
         const j=await safeJson(r); const m=j&&j.error&&j.error.message||('HTTP '+r.status);
         note = r.status===401?'Klíč není platný. Zadejte ho znovu přes tlačítko Klíč.'
@@ -548,7 +568,7 @@ PRAVIDLA, která nikdy neporušíš:
             else if(data.type==='error'){ note='Chyba streamu: '+(data.error&&data.error.message||''); }
           }
         }
-        if(stopReason==='max_tokens') out+='\n\n_(odpověď byla zkrácena – zeptejte se na menší část)_';
+        if(stopReason==='max_tokens') out+='\n\n_(odpověď byla zkrácena – zeptejte se na menší část nebo snižte úroveň přemýšlení)_';
       }
     }catch(e){
       if(e.name==='AbortError') note=out?'(zastaveno)':'Zastaveno.';
@@ -559,8 +579,8 @@ PRAVIDLA, která nikdy neporušíš:
     if(!finalText.trim()) finalText='_Přišla prázdná odpověď. Zkuste otázku zjednodušit._';
     const off=/^\s*\**\s*MIMO MATERIÁL/i.test(out);
     b.classList.toggle('off',off); b.innerHTML=md(finalText);
-    const m=document.createElement('div'); m.className='meta'; m.textContent=modelName(model)+' · '+ctx.note; w.appendChild(m);
-    turns.push({role:'assistant',content:out||finalText,model,pages:ctx.note,off});
+    const m=document.createElement('div'); m.className='meta'; m.textContent=modelName(model)+effortName(effort)+' · '+ctx.note; w.appendChild(m);
+    turns.push({role:'assistant',content:out||finalText,model,effort,pages:ctx.note,off});
     await saveSession();
     $('footRight').textContent=usageLine();
     w.scrollIntoView({block:'end'}); input.focus();
