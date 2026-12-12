@@ -474,7 +474,7 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
     return pulling;
   }
   if(sync){ $('syncRepo').value=sync.repo; $('syncToken').value=sync.token; setSyncState('Synchronizace je zapnutá ('+sync.repo+').','ok'); }
-  else setSyncState('Vypnuto. Chaty jsou jen v tomto prohlížeči.');
+  else { setSyncState('Vypnuto. Chaty jsou jen v tomto prohlížeči.'); const own=/^([\w-]+)\.github\.io$/i.exec(location.hostname); if(own) $('syncRepo').value=own[1]+'/Studovna---data'; }   // the owner's data repository, so only the token is left to paste
   $('syncForm').addEventListener('submit',async e=>{
     e.preventDefault();
     const repo=$('syncRepo').value.trim().replace(/^https?:\/\/github\.com\//i,'').replace(/\.git$/i,'').replace(/\/+$/,'');
