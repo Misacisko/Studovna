@@ -210,6 +210,17 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
       <div class="keystate" id="syncState" aria-live="polite"></div>
     </div>
 
+    <div class="panel" id="movePanel">
+      <h2>Přenos na jiné zařízení</h2>
+      <p>Jeden kód obsahuje API klíč i nastavení synchronizace. Zkopírujte ho tady, uložte si ho (třeba do správce hesel) a na novém zařízení ho vložte níže. Kód je jako heslo: kdo ho má, může čerpat váš kredit a číst vaše chaty.</p>
+      <div class="row"><button type="button" class="btn primary" id="moveCopy">Zkopírovat nastavení</button></div>
+      <form class="row" id="moveForm" style="margin-top:10px">
+        <input type="password" id="moveCode" placeholder="studovna1.…" autocomplete="off" aria-label="Kód nastavení z jiného zařízení">
+        <button type="submit" class="btn">Načíst</button>
+      </form>
+      <div class="keystate" id="moveState" aria-live="polite"></div>
+    </div>
+
     <div id="drop" class="drop">
       <div class="big">Přetáhněte soubor sem</div>
       <div class="hint">PDF, DOCX, TXT nebo Markdown. Soubor se zpracuje jen ve vašem prohlížeči.</div>
@@ -485,6 +496,44 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
   $('syncNow').addEventListener('click',async()=>{ if(!sync){ setSyncState('Nejdřív uložte repozitář a token.','err'); return; } await pullAll(true); renderLibrary(); });
   $('syncClear').addEventListener('click',()=>{ sync=null; store.del(LS_SYNC); $('syncToken').value=''; setSyncState('Vypnuto. Chaty zůstávají v tomto prohlížeči i v repozitáři.'); });
   if(sync) pullAll(true).then(()=>renderLibrary());
+
+  // ---------- one code that carries the key and the sync settings to another device ----------
+  const MOVE_PREFIX='studovna1.';
+  const moveState=$('moveState');
+  function setMoveState(msg,cls){ moveState.textContent=msg; moveState.className='keystate'+(cls?' '+cls:''); }
+  function makeMoveCode(){
+    const o={}; if(apiKey) o.k=apiKey; if(sync){ o.r=sync.repo; o.t=sync.token; } o.m=modelSel.value; o.e=effortSel.value;
+    return MOVE_PREFIX+b64(JSON.stringify(o)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  }
+  function readMoveCode(code){
+    code=String(code||'').replace(/\s+/g,''); if(!code.startsWith(MOVE_PREFIX)) return null;
+    try{
+      const bin=atob(code.slice(MOVE_PREFIX.length).replace(/-/g,'+').replace(/_/g,'/'));
+      const o=JSON.parse(new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0))));
+      return o&&typeof o==='object'?o:null;
+    }catch(e){ return null; }
+  }
+  $('moveCopy').addEventListener('click',async()=>{
+    if(!apiKey&&!sync){ setMoveState('Zatím není co přenášet. Nejdřív uložte API klíč nebo synchronizaci.','err'); return; }
+    const code=makeMoveCode();
+    try{ await navigator.clipboard.writeText(code); setMoveState('Kód je ve schránce'+(apiKey&&sync?'':' (obsahuje jen '+(apiKey?'API klíč':'synchronizaci')+')')+'. Uložte si ho na bezpečné místo.','ok'); }
+    catch(e){ $('moveCode').type='text'; $('moveCode').value=code; $('moveCode').select(); setMoveState('Schránka není dostupná. Kód je v poli níže, zkopírujte ho ručně.','err'); }
+  });
+  $('moveForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const o=readMoveCode($('moveCode').value);
+    if(!o||(!o.k&&!(o.r&&o.t))){ setMoveState('Tohle není platný kód nastavení.','err'); return; }
+    if(typeof o.k==='string'&&o.k){ apiKey=o.k; store.set(LS_KEY,apiKey); $('keyInput').value=apiKey; setKeyState('Klíč je uložený (…'+apiKey.slice(-4)+').','ok'); }
+    if(typeof o.m==='string'&&[...modelSel.options].some(x=>x.value===o.m)){ modelSel.value=o.m; store.set(LS_MODEL,o.m); }
+    if(typeof o.e==='string'&&[...effortSel.options].some(x=>x.value===o.e)){ effortSel.value=o.e; store.set(LS_EFFORT,o.e); }
+    $('moveCode').type='password'; $('moveCode').value='';
+    if(typeof o.r==='string'&&typeof o.t==='string'&&/^[\w.-]+\/[\w.-]+$/.test(o.r)&&o.t){
+      sync={repo:o.r,token:o.t}; store.set(LS_SYNC,sync); $('syncRepo').value=sync.repo; $('syncToken').value=sync.token;
+      setMoveState('Nastavení načteno, stahuji chaty…','ok');
+      await pullAll(true); renderLibrary();
+      setMoveState('Nastavení načteno.','ok');
+    } else setMoveState('Nastavení načteno (bez synchronizace).','ok');
+  });
 
   // ---------- file parsing ----------
   function setStatus(msg,err){ const s=$('status'); s.textContent=msg||''; s.classList.toggle('err',!!err); }
