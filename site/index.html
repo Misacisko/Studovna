@@ -163,6 +163,9 @@ body.signed-out header .bar > :not(.brand){display:none}
 .box .send{width:44px;height:44px;border-radius:9px;border:0;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;flex:none}
 .box .send:disabled{opacity:.45;cursor:default}
 .box .stop{background:var(--surface-2);color:var(--fg);border:1px solid var(--line)}
+.box .mic{background:var(--surface-2);color:var(--fg);border:1px solid var(--line)}
+.box .mic[aria-pressed="true"]{background:#c62828;color:#fff;border-color:#c62828;animation:micpulse 1.4s infinite}
+@keyframes micpulse{0%,100%{box-shadow:0 0 0 0 rgba(198,40,40,.45)}50%{box-shadow:0 0 0 6px rgba(198,40,40,0)}}
 .foot{font-size:12px;color:var(--muted);margin-top:8px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .sr{position:absolute;left:-9999px}
 @media (max-width:520px){ .doc-chip .name{max-width:150px} .seg-label{display:none} .msg{max-width:100%} }
@@ -271,6 +274,7 @@ body.signed-out header .bar > :not(.brand){display:none}
       </div>
       <form class="box" id="form">
         <textarea id="input" rows="1" placeholder="Zeptejte se na něco z materiálu nebo jeho oboru…" aria-label="Otázka"></textarea>
+        <button type="button" class="send mic" id="micBtn" hidden aria-label="Diktovat" aria-pressed="false" title="Diktovat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
         <button type="button" class="send stop" id="stopBtn" hidden aria-label="Zastavit"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor"/></svg></button>
         <button type="submit" class="send" id="sendBtn" aria-label="Odeslat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </form>
@@ -836,13 +840,36 @@ PRAVIDLA, která nikdy neporušíš:
   }
 
   // ---------- sending ----------
-  function setBusy(b){ sendBtn.hidden=b; stopBtn.hidden=!b; input.disabled=b; document.querySelectorAll('.chip').forEach(c=>c.disabled=b); }
+  function setBusy(b){ sendBtn.hidden=b; stopBtn.hidden=!b; input.disabled=b; micBtn.disabled=b; document.querySelectorAll('.chip').forEach(c=>c.disabled=b); }
   function autosize(){ input.style.height='auto'; input.style.height=Math.min(180,input.scrollHeight)+'px'; }
   input.addEventListener('input',autosize);
   input.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); $('form').requestSubmit(); } });
   $('form').addEventListener('submit',e=>{ e.preventDefault(); send(input.value); });
   document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>send(c.dataset.q)));
   stopBtn.addEventListener('click',()=>{ if(ctl) ctl.abort(); });
+
+  // ---------- dictation into the question field ----------
+  const micBtn=$('micBtn'); let micBase='', micFinal='', micPartial='', micMuted=false;
+  function micRender(){
+    if(micMuted) return;
+    const t=(micFinal+(micPartial?((micFinal&&!/\s$/.test(micFinal))?' ':'')+micPartial:'')).replace(/\s{2,}/g,' ').trimStart();
+    input.value=micBase+((micBase&&!/\s$/.test(micBase)&&t)?' ':'')+t; autosize();
+  }
+  function micLit(on){ micBtn.setAttribute('aria-pressed',String(on)); micBtn.setAttribute('aria-label',on?'Zastavit diktování':'Diktovat'); micBtn.title=on?'Zastavit diktování':'Diktovat'; }
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition; let rec=null;
+  function micStop(){ if(rec){ try{ rec.stop(); }catch(e){} } }
+  if(SR){
+    micBtn.hidden=false;
+    micBtn.addEventListener('click',()=>{
+      if(rec){ micStop(); return; }
+      const r=new SR(); r.lang='cs-CZ'; r.continuous=true; r.interimResults=true;
+      micBase=input.value; micFinal=''; micPartial=''; micMuted=false;
+      r.onresult=e=>{ micPartial=''; for(let i=e.resultIndex;i<e.results.length;i++){ const t=e.results[i][0].transcript; if(e.results[i].isFinal) micFinal+=t; else micPartial+=t; } micRender(); };
+      r.onerror=e=>{ if(e.error==='not-allowed'||e.error==='service-not-allowed') $('footRight').textContent='Mikrofon není povolený. Povolte ho pro tuto stránku v prohlížeči.'; else if(e.error!=='no-speech'&&e.error!=='aborted') $('footRight').textContent='Diktování selhalo ('+e.error+').'; };
+      r.onend=()=>{ if(rec===r){ rec=null; micLit(false); } };
+      try{ r.start(); rec=r; micLit(true); }catch(err){ $('footRight').textContent='Diktování se nepodařilo spustit.'; }
+    });
+  }
 
   function usageLine(){
     const u=sessionUsage; const total=u.input+u.output+u.cacheRead+u.cacheWrite; if(!total) return '';
@@ -852,7 +879,7 @@ PRAVIDLA, která nikdy neporušíš:
   async function send(text){
     text=(text||'').trim(); if(!text||!doc) return;
     if(!apiKey){ $('footRight').textContent='Nejdřív se přihlaste nebo uložte API klíč (tlačítko Nastavení vpravo nahoře).'; return; }
-    input.value=''; autosize();
+    micMuted=true; micStop(); input.value=''; autosize();
     turns.push({role:'user',content:text}); appendMsg('user',text);
     saveSession();
     const ctx=selectContext(text);
