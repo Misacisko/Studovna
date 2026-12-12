@@ -103,6 +103,12 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
 .account .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}
 .account .who{display:flex;flex-direction:column;min-width:0}
 .account .who span{font-size:12.5px;color:var(--muted);font-family:var(--f-mono);overflow-wrap:anywhere}
+.dlg{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--fg);padding:0;width:min(720px,calc(100vw - 24px));max-height:min(88vh,900px);box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.dlg::backdrop{background:rgba(10,14,20,.55)}
+.dlg-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;background:var(--surface);border-bottom:1px solid var(--line)}
+.dlg-head h2{font-family:var(--f-display);font-size:20px;font-weight:600;margin:0}
+.dlg-body{padding:20px}
+.dlg-body .panel:last-child{margin-bottom:0}
 .sess-list{display:flex;flex-direction:column;gap:8px}
 .sess{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .sess .info{flex:1;min-width:0}
@@ -212,63 +218,15 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
         <button type="submit" class="btn primary">Přihlásit</button>
       </form>
       <div class="keystate" id="loginState" aria-live="polite"></div>
-      <button type="button" class="ghost" id="manualBtn" aria-expanded="false">Nastavit ručně nebo vložit kód</button>
+      <button type="button" class="ghost" id="manualBtn">Nastavit ručně nebo vložit kód</button>
     </div>
     <div class="account" id="accountBar" hidden>
       <span class="dot" aria-hidden="true"></span>
       <div class="who"><b>Přihlášeno</b><span id="accountMeta"></span></div>
       <span class="spacer"></span>
-      <button type="button" class="ghost" id="setupBtn" aria-expanded="false">Nastavení</button>
       <button type="button" class="ghost" id="logoutBtn">Odhlásit</button>
     </div>
 
-    <div id="setup" hidden>
-    <div class="panel" id="keyPanel" style="margin-top:0">
-      <h2>API klíč</h2>
-      <p>Klíč získáte v Claude Console (console.anthropic.com → API Keys). Ukládá se pouze v tomto prohlížeči a odesílá se jen na api.anthropic.com.</p>
-      <form class="row" id="keyForm">
-        <input type="password" id="keyInput" placeholder="sk-ant-…" autocomplete="off" aria-label="API klíč">
-        <button type="submit" class="btn primary">Uložit a ověřit</button>
-        <button type="button" class="btn" id="keyClear">Smazat</button>
-      </form>
-      <div class="keystate" id="keyState" aria-live="polite"></div>
-    </div>
-
-    <div class="panel" id="syncPanel">
-      <h2>Synchronizace chatů</h2>
-      <p>Chaty se mohou ukládat do vašeho soukromého repozitáře na GitHubu, takže je uvidíte na každém zařízení. Na každém zařízení jednou vložte název repozitáře a přístupový token. Obojí se ukládá pouze v tomto prohlížeči a odesílá se jen na api.github.com.</p>
-      <form class="row" id="syncForm">
-        <input type="text" id="syncRepo" placeholder="jmeno/studovna-data" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Soukromý repozitář pro chaty">
-        <input type="password" id="syncToken" placeholder="github_pat_…" autocomplete="off" aria-label="Přístupový token GitHubu">
-        <button type="submit" class="btn primary">Uložit a ověřit</button>
-        <button type="button" class="btn" id="syncNow">Synchronizovat</button>
-        <button type="button" class="btn" id="syncClear">Vypnout</button>
-      </form>
-      <div class="keystate" id="syncState" aria-live="polite"></div>
-    </div>
-
-    <div class="panel" id="movePanel">
-      <h2>Přenos na jiné zařízení</h2>
-      <p>Jeden kód obsahuje API klíč i nastavení synchronizace. Zkopírujte ho tady, uložte si ho (třeba do správce hesel) a na novém zařízení ho vložte níže. Kód je jako heslo: kdo ho má, může čerpat váš kredit a číst vaše chaty.</p>
-      <div class="row"><button type="button" class="btn primary" id="moveCopy">Zkopírovat nastavení</button></div>
-      <form class="row" id="moveForm" style="margin-top:10px">
-        <input type="password" id="moveCode" placeholder="studovna1.…" autocomplete="off" aria-label="Kód nastavení z jiného zařízení">
-        <button type="submit" class="btn">Načíst</button>
-      </form>
-      <div class="keystate" id="moveState" aria-live="polite"></div>
-    </div>
-    <div class="panel" id="vaultPanel">
-      <h2>Přihlášení jménem a heslem</h2>
-      <p>Zvolte jméno a heslo (aspoň 12 znaků, které nepoužíváte jinde). Stránka jimi zašifruje váš API klíč a nastavení synchronizace. Zašifrovaný text se uloží k této stránce jako soubor vault.json; potom se na každém zařízení přihlásíte jen jménem a heslem. Po změně klíče nebo tokenu ho vytvořte znovu.</p>
-      <form class="row" id="vaultForm">
-        <input type="text" id="vaultName" placeholder="Přihlašovací jméno" autocomplete="username" autocapitalize="off" spellcheck="false" aria-label="Nové přihlašovací jméno">
-        <input type="password" id="vaultPass" placeholder="Heslo (aspoň 12 znaků)" autocomplete="new-password" aria-label="Nové heslo">
-        <button type="submit" class="btn primary">Vytvořit přihlášení</button>
-      </form>
-      <div class="keystate" id="vaultState" aria-live="polite"></div>
-      <textarea class="vault-out" id="vaultOut" readonly hidden aria-label="Zašifrovaný text pro vault.json"></textarea>
-    </div>
-    </div>
 
     <div id="drop" class="drop">
       <div class="big">Přetáhněte soubor sem</div>
@@ -316,6 +274,61 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
     </div>
   </section>
 </main>
+
+<dialog id="setupDlg" class="dlg" aria-labelledby="setupTitle">
+  <div class="dlg-head">
+    <h2 id="setupTitle">Nastavení</h2>
+    <button type="button" class="ghost" id="setupClose">Zavřít</button>
+  </div>
+  <div class="dlg-body" id="setup">
+    <div class="panel" id="keyPanel" style="margin-top:0">
+      <h2>API klíč</h2>
+      <p>Klíč získáte v Claude Console (console.anthropic.com → API Keys). Ukládá se pouze v tomto prohlížeči a odesílá se jen na api.anthropic.com.</p>
+      <form class="row" id="keyForm">
+        <input type="password" id="keyInput" placeholder="sk-ant-…" autocomplete="off" aria-label="API klíč">
+        <button type="submit" class="btn primary">Uložit a ověřit</button>
+        <button type="button" class="btn" id="keyClear">Smazat</button>
+      </form>
+      <div class="keystate" id="keyState" aria-live="polite"></div>
+    </div>
+
+    <div class="panel" id="syncPanel">
+      <h2>Synchronizace chatů</h2>
+      <p>Chaty se mohou ukládat do vašeho soukromého repozitáře na GitHubu, takže je uvidíte na každém zařízení. Na každém zařízení jednou vložte název repozitáře a přístupový token. Obojí se ukládá pouze v tomto prohlížeči a odesílá se jen na api.github.com.</p>
+      <form class="row" id="syncForm">
+        <input type="text" id="syncRepo" placeholder="jmeno/studovna-data" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Soukromý repozitář pro chaty">
+        <input type="password" id="syncToken" placeholder="github_pat_…" autocomplete="off" aria-label="Přístupový token GitHubu">
+        <button type="submit" class="btn primary">Uložit a ověřit</button>
+        <button type="button" class="btn" id="syncNow">Synchronizovat</button>
+        <button type="button" class="btn" id="syncClear">Vypnout</button>
+      </form>
+      <div class="keystate" id="syncState" aria-live="polite"></div>
+    </div>
+
+    <div class="panel" id="movePanel">
+      <h2>Přenos na jiné zařízení</h2>
+      <p>Jeden kód obsahuje API klíč i nastavení synchronizace. Zkopírujte ho tady, uložte si ho (třeba do správce hesel) a na novém zařízení ho vložte níže. Kód je jako heslo: kdo ho má, může čerpat váš kredit a číst vaše chaty.</p>
+      <div class="row"><button type="button" class="btn primary" id="moveCopy">Zkopírovat nastavení</button></div>
+      <form class="row" id="moveForm" style="margin-top:10px">
+        <input type="password" id="moveCode" placeholder="studovna1.…" autocomplete="off" aria-label="Kód nastavení z jiného zařízení">
+        <button type="submit" class="btn">Načíst</button>
+      </form>
+      <div class="keystate" id="moveState" aria-live="polite"></div>
+    </div>
+    <div class="panel" id="vaultPanel">
+      <h2>Přihlášení jménem a heslem</h2>
+      <p>Zvolte jméno a heslo (aspoň 12 znaků, které nepoužíváte jinde). Stránka jimi zašifruje váš API klíč a nastavení synchronizace. Zašifrovaný text se uloží k této stránce jako soubor vault.json; potom se na každém zařízení přihlásíte jen jménem a heslem. Po změně klíče nebo tokenu ho vytvořte znovu.</p>
+      <form class="row" id="vaultForm">
+        <input type="text" id="vaultName" placeholder="Přihlašovací jméno" autocomplete="username" autocapitalize="off" spellcheck="false" aria-label="Nové přihlašovací jméno">
+        <input type="password" id="vaultPass" placeholder="Heslo (aspoň 12 znaků)" autocomplete="new-password" aria-label="Nové heslo">
+        <button type="submit" class="btn primary">Vytvořit přihlášení</button>
+      </form>
+      <div class="keystate" id="vaultState" aria-live="polite"></div>
+      <textarea class="vault-out" id="vaultOut" readonly hidden aria-label="Zašifrovaný text pro vault.json"></textarea>
+    </div>
+  </div>
+</dialog>
+
 
 <script>
 (function(){
@@ -427,7 +440,7 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
   });
   $('keyClear').addEventListener('click',()=>{ apiKey=''; store.del(LS_KEY); $('keyInput').value=''; setKeyState('Klíč smazán.'); updateAccount(); });
   function showGate(){ $('chat').hidden=true; $('gate').hidden=false; $('docChip').hidden=true; renderLibrary(); Promise.resolve(pullAll()).then(changed=>{ if(changed) renderLibrary(); }); }
-  $('keyBtn').addEventListener('click',()=>{ showGate(); setSetup(true); $('keyInput').focus(); });
+  $('keyBtn').addEventListener('click',()=>setSetup(true));
   function headers(k){ return {'content-type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}; }
   async function safeJson(r){ try{return await r.json()}catch(e){return null} }
 
@@ -590,11 +603,9 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
 
   // ---------- account: one login card, or a compact "signed in" bar with the settings folded away ----------
   function setLoginState(msg,cls){ const el=$('loginState'); el.textContent=msg; el.className='keystate'+(cls?' '+cls:''); }
-  function setSetup(open){
-    $('setup').hidden=!open;
-    $('setupBtn').setAttribute('aria-expanded',String(open)); $('setupBtn').textContent=open?'Skrýt nastavení':'Nastavení';
-    $('manualBtn').setAttribute('aria-expanded',String(open)); $('manualBtn').textContent=open?'Skrýt ruční nastavení':'Nastavit ručně nebo vložit kód';
-  }
+  function setSetup(open){ const d=$('setupDlg'); if(open){ if(!d.open) d.showModal(); } else if(d.open) d.close(); }
+  $('setupClose').addEventListener('click',()=>setSetup(false));
+  $('setupDlg').addEventListener('click',e=>{ if(e.target===$('setupDlg')) setSetup(false); });   // click on the backdrop
   function updateAccount(){
     const signedIn=!!apiKey;
     $('loginCard').hidden=signedIn; $('accountBar').hidden=!signedIn;
@@ -626,7 +637,7 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
     let v;
     try{
       const r=await fetch('vault.json?t='+Date.now(),{cache:'no-store'});
-      if(r.status===404){ setLoginState('Přihlášení heslem ještě není nastavené. Otevřete ruční nastavení níže.','err'); return; }
+      if(r.status===404){ setLoginState('Přihlášení heslem ještě není nastavené. Použijte ruční nastavení níže.','err'); return; }
       if(!r.ok) throw new Error('HTTP '+r.status);
       v=await r.json();
     }catch(err){ setLoginState('Přihlašovací údaje se nepodařilo načíst: '+err.message,'err'); return; }
@@ -649,8 +660,7 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
       setVaultState((copied?'Zašifrovaný text je ve schránce i v poli níže.':'Zašifrovaný text je v poli níže, zkopírujte ho.')+' Uložte ho k této stránce jako soubor vault.json'+(sync?'':' (zatím bez synchronizace chatů)')+'.','ok');
     }catch(err){ setVaultState('Šifrování selhalo: '+err.message,'err'); }
   });
-  $('manualBtn').addEventListener('click',()=>setSetup($('setup').hidden));
-  $('setupBtn').addEventListener('click',()=>setSetup($('setup').hidden));
+  $('manualBtn').addEventListener('click',()=>setSetup(true));
   let logoutArmed=0;
   $('logoutBtn').addEventListener('click',()=>{
     const b=$('logoutBtn');
@@ -660,9 +670,9 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
     clearTimeout(logoutArmed); logoutArmed=0; b.textContent='Odhlásit';
     apiKey=''; store.del(LS_KEY); $('keyInput').value=''; setKeyState('Bez klíče chat nemůže odpovídat.');
     sync=null; store.del(LS_SYNC); $('syncToken').value=''; setSyncState('Vypnuto. Chaty jsou jen v tomto prohlížeči.');
-    setSetup(false); updateAccount(); setLoginState('Odhlášeno. Klíč i token jsou z tohoto prohlížeče smazané.');
+    updateAccount(); setLoginState('Odhlášeno. Klíč i token jsou z tohoto prohlížeče smazané.');
   });
-  setSetup(false); updateAccount();
+  updateAccount();
 
   // ---------- file parsing ----------
   function setStatus(msg,err){ const s=$('status'); s.textContent=msg||''; s.classList.toggle('err',!!err); }
